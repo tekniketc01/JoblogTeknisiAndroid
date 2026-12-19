@@ -34,7 +34,41 @@ jobs:
           curl -L https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
+      - name: Diagnose Android manifests
+        run: |
+          echo "===== COMMIT ====="
+          git rev-parse HEAD
 
+          echo "===== ALL MANIFEST FILES ====="
+          find . -type f -name "AndroidManifest.xml" \
+            -not -path "./.git/*" -print
+
+          echo "===== TARGET MANIFEST CONTENT ====="
+          nl -ba app/src/main/AndroidManifest.xml
+
+          echo "===== TARGET MANIFEST BYTE CHECK ====="
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          import hashlib
+
+          p = Path("app/src/main/AndroidManifest.xml")
+          b = p.read_bytes()
+
+          print("File size:", len(b))
+          print("First 100 bytes:", repr(b[:100]))
+          print("First 100 bytes HEX:", b[:100].hex(" "))
+          print("UTF-8 BOM:", b.startswith(b"\xef\xbb\xbf"))
+          print("XML declaration count:", b.count(b"<?xml"))
+          print("SHA256:", hashlib.sha256(b).hexdigest())
+
+          try:
+              ET.parse(p)
+              print("XML PARSE RESULT: VALID")
+          except Exception as e:
+              print("XML PARSE RESULT: INVALID")
+              print("ERROR:", repr(e))
+          PY
       - name: Build APK
         run: gradle --no-daemon --stacktrace assembleDebug
 
